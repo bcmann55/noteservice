@@ -1,0 +1,6 @@
+com\example\note\NoteRequest.class
+com\example\note\Note.class
+com\example\note\NoteService.class
+com\example\note\NoteRepository.class
+com\example\note\NoteResource.class
+com\example\note\NoteResponse.class
