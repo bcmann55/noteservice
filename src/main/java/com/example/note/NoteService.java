@@ -12,10 +12,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.regex.Pattern;
 
+/**
+ * Business logic for notes. Resolves the caller's team from the JWT and scopes every operation to it, so callers
+ * can only see or change their own team's notes. Create, update, delete and denied accesses are written to the
+ * {@code audit} log (never token contents).
+ */
 @RequestScoped
 public class NoteService {
 
+    /** Name of the JWT claim holding the team. */
     static final String TEAM_CLAIM = "team";
+
+    /** Allowed team format; anything else is rejected with 403. */
     static final Pattern TEAM_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
     private static final Logger AUDIT = Logger.getLogger("audit");
@@ -26,6 +34,12 @@ public class NoteService {
     @Inject
     NoteRepository repository;
 
+    /**
+     * Returns the caller's team from the token.
+     *
+     * @return the validated team id
+     * @throws ForbiddenException if the claim is missing, blank or malformed
+     */
     String currentTeam() {
         Object claim = jwt.getClaim(TEAM_CLAIM);
         if (claim == null || claim.toString().isBlank()) {
@@ -40,11 +54,23 @@ public class NoteService {
         return team;
     }
 
+    /**
+     * Returns the caller's name (token name, falling back to the subject).
+     *
+     * @return the user name, possibly {@code null}
+     */
     String currentUser() {
         String name = jwt.getName();
         return name == null || name.isBlank() ? jwt.getSubject() : name;
     }
 
+    /**
+     * Creates a note owned by the caller's team.
+     *
+     * @param title   note title
+     * @param content note body, may be {@code null}
+     * @return the persisted note
+     */
     @Transactional
     public Note create(String title, String content) {
         Note note = new Note();
@@ -59,10 +85,22 @@ public class NoteService {
         return note;
     }
 
+    /**
+     * Lists the caller's team notes.
+     *
+     * @return the notes, most recently updated first
+     */
     public List<Note> list() {
         return repository.listByTeam(currentTeam());
     }
 
+    /**
+     * Gets a note of the caller's team.
+     *
+     * @param id note id
+     * @return the note
+     * @throws NotFoundException if it does not exist in the caller's team (no distinction from other teams)
+     */
     public Note get(Long id) {
         String team = currentTeam();
         return repository.findByIdAndTeam(id, team).orElseThrow(() -> {
@@ -71,6 +109,15 @@ public class NoteService {
         });
     }
 
+    /**
+     * Updates a note of the caller's team.
+     *
+     * @param id      note id
+     * @param title   new title
+     * @param content new body, may be {@code null}
+     * @return the updated note
+     * @throws NotFoundException if it does not exist in the caller's team
+     */
     @Transactional
     public Note update(Long id, String title, String content) {
         Note note = get(id);
@@ -81,6 +128,12 @@ public class NoteService {
         return note;
     }
 
+    /**
+     * Deletes a note of the caller's team.
+     *
+     * @param id note id
+     * @throws NotFoundException if it does not exist in the caller's team
+     */
     @Transactional
     public void delete(Long id) {
         String team = currentTeam();

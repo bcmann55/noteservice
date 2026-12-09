@@ -203,6 +203,40 @@ curl.exe -i -X POST http://localhost:8080/notes -H "Authorization: Bearer $A" -H
 curl.exe http://localhost:8080/notes -H "Authorization: Bearer $A"
 ```
 
+## Security: remaining recommendations (not yet implemented)
+
+Already done: required `aud` and maximum token age, `team` claim format check, request size limit, generic error
+responses, audit logging and extra security tests. The items below are still open. Numbers match the original
+recommendation list.
+
+### High priority
+
+1. **Fail closed without a real key.** The default key is the demo `dev-public-key.pem`, whose private key is public
+   on GitHub. Make the prod profile require `JWT_PUBLIC_KEY_LOCATION` and refuse to start without it; keep the demo
+   key in `%dev` only.
+2. **Remove the private key from git.** Delete `dev-keys/dev-private-key.pem`, add it to `.gitignore` and generate a
+   local key pair on demand. The old key stays in git history, so treat it as compromised.
+3. **Enforce TLS and set a database password.** Redirect HTTP to HTTPS in prod (or use a reverse proxy) and take the
+   H2 password from an environment variable instead of the empty `sa` password.
+4. **Finish ignoring local files.** Add `note.json` and `dev-keys/` to `.gitignore` and untrack the staged
+   `target/` jar (`git rm --cached target/note-taking-service-dev.jar`).
+
+### Medium priority
+
+8. **Security headers and CORS.** Add `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and HSTS. Set an
+   explicit CORS origin list, or leave CORS off.
+9. **Lock down dev tooling.** Make sure Dev UI and the H2 console are not exposed in the packaged build, and bind to
+   localhost unless a reverse proxy sits in front.
+
+### Lower priority
+
+13. **Dependency and secret scanning.** Add Dependabot or OWASP dependency-check, plus secret scanning.
+14. **Database constraints.** Add a not-null constraint on `team_id` and an index on `(team_id, id)`. PostgreSQL with
+    Flyway would be a later step.
+15. **JWKS key rotation.** Verify tokens from a JWKS URL (needs an external identity provider).
+16. **Non-root container.** Add a Dockerfile that runs as a non-root user.
+17. **Rate limiting.** Only body size is limited today; request-rate limits need a reverse proxy or a filter.
+
 ## Command reference
 
 ```shell
