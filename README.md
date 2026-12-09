@@ -2,6 +2,16 @@
 
 A Quarkus REST service for team notes, stored in H2. Each team can only see and modify its own notes.
 
+## Design\Architecture
+### The design choices I made that took the most time.
+It was what security I would use. I decide to use `Authorization: Bearer <JWT>` because it has a high security level. I don't think it is as high as OIDC or mTLS but I think it works really good here for apps or services that will call this note taking service.
+Next was the database. I decided to use H2 because it is a lightweight database that is easy to use and it is also embedded so it is easy to deploy. I also decided to use H2 because it is a good choice for a small service like this. But I would not use H2 for something commercial or that was in production. I would want something like oracle or postgresql for that.
+
+### Things I would want to change or add if I had more time.
+I would go back and add integration tests. I would also change the package structure. Right now everything is in one package and that would be a mess when there is more classes. I would also add more error handling and logging.
+
+<!-- Add design and architecture comments here. -->
+
 ## Quick start
 
 ### 1. Prerequisites
