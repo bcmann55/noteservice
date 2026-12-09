@@ -2,6 +2,122 @@
 
 A Quarkus REST service for team notes, stored in H2. Each team can only see and modify its own notes.
 
+## Quick start
+
+### 1. Prerequisites
+
+- **Git** (to clone the project).
+- **JDK 21** (check with `java -version`). Maven is *not* needed; the project includes the Maven wrapper
+  (`mvnw` / `mvnw.cmd`).
+- **curl** (included in Windows 10/11, macOS and most Linux distributions).
+
+### 2. Get the code
+
+The same commands work in Bash, PowerShell and Windows Command Prompt (cmd):
+
+```shell
+git clone https://github.com/bcmann55/noteservice.git
+cd noteservice
+```
+
+### 3. Run the tests (optional)
+
+| Shell                    | Command               |
+|--------------------------|-----------------------|
+| Bash (Linux/macOS/Git Bash) | `./mvnw test`      |
+| PowerShell               | `.\mvnw.cmd test`     |
+| Windows Command Prompt   | `mvnw.cmd test`       |
+
+On Linux/macOS, if you get "permission denied", run `chmod +x mvnw` first.
+
+### 4. Start the service
+
+You can start it in dev mode (live reload, handy for development) or as a packaged jar.
+
+#### Option A: dev mode
+
+| Shell                    | Command                      |
+|--------------------------|------------------------------|
+| Bash                     | `./mvnw quarkus:dev`         |
+| PowerShell               | `.\mvnw.cmd quarkus:dev`     |
+| Windows Command Prompt   | `mvnw.cmd quarkus:dev`       |
+
+Dev UI: <http://localhost:8080/q/dev/>. Dev mode recreates the database schema on every start, so notes are not kept
+between runs. Press `q` or `Ctrl+C` to stop.
+
+#### Option B: build and run the jar
+
+Build (once, and again after code changes):
+
+| Shell                    | Command                  |
+|--------------------------|--------------------------|
+| Bash                     | `./mvnw package`         |
+| PowerShell               | `.\mvnw.cmd package`     |
+| Windows Command Prompt   | `mvnw.cmd package`       |
+
+Then run (identical in all three shells, from the project root):
+
+```shell
+java -jar target/quarkus-app/quarkus-run.jar
+```
+
+(In PowerShell and cmd you can also write `target\quarkus-app\quarkus-run.jar`.) The whole `target/quarkus-app`
+directory is needed, not just the jar. The service listens on <http://localhost:8080>. Notes are stored in
+`./data/notes` relative to the directory you start it from, and are kept between runs. Press `Ctrl+C` to stop.
+
+To use another port: `java -Dquarkus.http.port=9090 -jar target/quarkus-app/quarkus-run.jar`.
+
+### 5. Try it (about one minute)
+
+With the service running, open a **second** terminal in the project root. Create a token for TeamA and call the API.
+
+**Bash**
+
+```shell
+A=$(java tools/GenerateToken.java TeamA alice)
+B=$(java tools/GenerateToken.java TeamB bob)
+
+curl -i -X POST http://localhost:8080/notes \
+  -H "Authorization: Bearer $A" -H "Content-Type: application/json" \
+  -d '{"title":"Hello","content":"From team A"}'
+curl http://localhost:8080/notes -H "Authorization: Bearer $A"   # TeamA sees its note
+curl http://localhost:8080/notes -H "Authorization: Bearer $B"   # TeamB sees []
+```
+
+**PowerShell** (use `curl.exe`, not the `curl` alias; put the JSON in a file to avoid quoting problems)
+
+```powershell
+$A = java tools/GenerateToken.java TeamA alice
+$B = java tools/GenerateToken.java TeamB bob
+
+Set-Content note.json '{"title":"Hello","content":"From team A"}'
+curl.exe -i -X POST http://localhost:8080/notes -H "Authorization: Bearer $A" -H "Content-Type: application/json" --data-binary "@note.json"
+curl.exe http://localhost:8080/notes -H "Authorization: Bearer $A"
+curl.exe http://localhost:8080/notes -H "Authorization: Bearer $B"
+```
+
+**Windows Command Prompt (cmd)** (variables use `%A%`; JSON quotes are escaped with a backslash)
+
+```bat
+for /f "delims=" %i in ('java tools/GenerateToken.java TeamA alice') do set A=%i
+for /f "delims=" %i in ('java tools/GenerateToken.java TeamB bob') do set B=%i
+
+curl -i -X POST http://localhost:8080/notes -H "Authorization: Bearer %A%" -H "Content-Type: application/json" -d "{\"title\":\"Hello\",\"content\":\"From team A\"}"
+curl http://localhost:8080/notes -H "Authorization: Bearer %A%"
+curl http://localhost:8080/notes -H "Authorization: Bearer %B%"
+```
+
+In a `.bat` file, double the percent signs in the `for` line (`%%i`). Tokens are valid for 24 hours.
+
+### Troubleshooting
+
+- **`java` not found / wrong version:** install JDK 21 and make sure `java -version` reports 21.
+- **Port 8080 already in use:** stop the other process or use `-Dquarkus.http.port=9090` (jar) /
+  `-Dquarkus.http.port=9090` as a Maven argument in dev mode.
+- **`401`:** token missing, expired, signed with another key, or wrong issuer. **`403`:** token has no `team` claim.
+- **`400` on create in PowerShell/cmd:** a quoting problem, see the shell-specific examples above.
+- **Database locked:** only one instance can use `./data/notes` at a time; stop the other instance.
+
 ## API
 
 All endpoints require `Authorization: Bearer <JWT>`. The token must be signed with the key configured below, have the
@@ -35,36 +151,21 @@ The service has no user registration. A team is simply the value of the `team` c
 the demo private key, with issuer `https://notes.example.com/issuer`, group `user` and a `team` claim is accepted.
 Use the helper `tools/GenerateToken.java` (JDK 21 only, no dependencies) to create tokens for each team:
 
-```shell script
+```shell
 # usage: java tools/GenerateToken.java <team> <user> [privateKeyPath] [hoursValid, default 24]
 java tools/GenerateToken.java TeamA alice
 java tools/GenerateToken.java TeamB bob
 ```
 
-Run the service first (`./mvnw quarkus:dev`), then store the tokens in variables.
-
-PowerShell (Windows):
-
-```powershell
-$A = java tools/GenerateToken.java TeamA alice
-$B = java tools/GenerateToken.java TeamB bob
-```
-
-Bash:
-
-```shell script
-A=$(java tools/GenerateToken.java TeamA alice)
-B=$(java tools/GenerateToken.java TeamB bob)
-```
-
-To add another team, generate a token with a new team name; nothing else needs configuring. Teams are fully isolated
-from each other.
+Store the tokens in variables as shown in the quick start above (Bash, PowerShell or cmd). To add another team,
+generate a token with a new team name; nothing else needs configuring. Teams are fully isolated from each other.
 
 ## Calling the API with curl
 
-Examples use Bash variables (`$A`, `$B`). In PowerShell use `curl.exe` (not the `curl` alias) and the same variables.
+Examples use Bash variables (`$A`, `$B`). In PowerShell use `curl.exe` (not the `curl` alias); in cmd use `%A%` / `%B%`
+and escape JSON quotes as `\"`.
 
-```shell script
+```shell
 # Create a note as TeamA (201, returns the note with its id)
 curl -i -X POST http://localhost:8080/notes \
   -H "Authorization: Bearer $A" -H "Content-Type: application/json" \
@@ -83,7 +184,7 @@ curl -i -X DELETE http://localhost:8080/notes/1 -H "Authorization: Bearer $A"   
 
 Team isolation (create a note as TeamA first):
 
-```shell script
+```shell
 curl http://localhost:8080/notes -H "Authorization: Bearer $B"            # [] - TeamB sees nothing
 curl -i http://localhost:8080/notes/1 -H "Authorization: Bearer $B"       # 404 - not TeamB's note
 curl -i http://localhost:8080/notes                                        # 401 - no token
@@ -98,13 +199,11 @@ curl.exe -i -X POST http://localhost:8080/notes -H "Authorization: Bearer $A" -H
 curl.exe http://localhost:8080/notes -H "Authorization: Bearer $A"
 ```
 
-## Commands
+## Command reference
 
-```shell script
-./mvnw quarkus:dev   # dev mode (Windows: .\mvnw.cmd quarkus:dev)
+```shell
+./mvnw quarkus:dev   # dev mode (PowerShell: .\mvnw.cmd ...; cmd: mvnw.cmd ...)
 ./mvnw test          # run tests
 ./mvnw package       # build target/quarkus-app/quarkus-run.jar
 java -jar target/quarkus-app/quarkus-run.jar
 ```
-
-Dev UI is available in dev mode at <http://localhost:8080/q/dev/>. Note that dev mode recreates the schema on start.
