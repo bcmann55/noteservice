@@ -9,7 +9,7 @@ import java.util.Base64;
 
 /**
  * Dev-only JWT generator (JDK only, no dependencies).
- * Usage: java tools/GenerateToken.java <team> <user> [privateKeyPath] [hoursValid]
+ * Usage: java tools/GenerateToken.java <team> <user> [privateKeyPath] [hoursValid, default 1]
  */
 public class GenerateToken {
 
@@ -21,12 +21,13 @@ public class GenerateToken {
         String team = args[0];
         String user = args[1];
         Path keyPath = Path.of(args.length > 2 ? args[2] : "dev-keys/dev-private-key.pem");
-        long hours = args.length > 3 ? Long.parseLong(args[3]) : 24;
+        long hours = args.length > 3 ? Long.parseLong(args[3]) : 1;
         String issuer = System.getenv().getOrDefault("JWT_ISSUER", "https://notes.example.com/issuer");
+        String audience = System.getenv().getOrDefault("JWT_AUDIENCE", "notes-service");
 
         long now = Instant.now().getEpochSecond();
         String header = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
-        String payload = "{\"iss\":\"" + issuer + "\",\"upn\":\"" + user + "\",\"sub\":\"" + user
+        String payload = "{\"iss\":\"" + issuer + "\",\"aud\":\"" + audience + "\",\"upn\":\"" + user + "\",\"sub\":\"" + user
                 + "\",\"groups\":[\"user\"],\"team\":\"" + team + "\",\"iat\":" + now
                 + ",\"exp\":" + (now + hours * 3600) + "}";
 

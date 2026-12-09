@@ -6,14 +6,19 @@ import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.jboss.logging.Logger;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @RequestScoped
 public class NoteService {
 
     static final String TEAM_CLAIM = "team";
+    static final Pattern TEAM_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
+    private static final Logger AUDIT = Logger.getLogger("audit");
 
     @Inject
     JsonWebToken jwt;
@@ -24,9 +29,15 @@ public class NoteService {
     String currentTeam() {
         Object claim = jwt.getClaim(TEAM_CLAIM);
         if (claim == null || claim.toString().isBlank()) {
+            AUDIT.warnf("DENIED reason=missing-team user=%s", currentUser());
             throw new ForbiddenException("Token has no team claim");
         }
-        return claim.toString();
+        String team = claim.toString();
+        if (!TEAM_PATTERN.matcher(team).matches()) {
+            AUDIT.warnf("DENIED reason=invalid-team user=%s", currentUser());
+            throw new ForbiddenException("Token has an invalid team claim");
+        }
+        return team;
     }
 
     String currentUser() {
@@ -44,6 +55,7 @@ public class NoteService {
         note.createdAt = Instant.now();
         note.updatedAt = note.createdAt;
         repository.persist(note);
+        AUDIT.infof("CREATE team=%s user=%s note=%d", note.teamId, note.createdBy, note.id);
         return note;
     }
 
@@ -52,7 +64,11 @@ public class NoteService {
     }
 
     public Note get(Long id) {
-        return repository.findByIdAndTeam(id, currentTeam()).orElseThrow(NotFoundException::new);
+        String team = currentTeam();
+        return repository.findByIdAndTeam(id, team).orElseThrow(() -> {
+            AUDIT.warnf("DENIED reason=not-found-in-team team=%s user=%s note=%d", team, currentUser(), id);
+            return new NotFoundException();
+        });
     }
 
     @Transactional
@@ -61,13 +77,17 @@ public class NoteService {
         note.title = title;
         note.content = content;
         note.updatedAt = Instant.now();
+        AUDIT.infof("UPDATE team=%s user=%s note=%d", note.teamId, currentUser(), id);
         return note;
     }
 
     @Transactional
     public void delete(Long id) {
-        if (!repository.deleteByIdAndTeam(id, currentTeam())) {
+        String team = currentTeam();
+        if (!repository.deleteByIdAndTeam(id, team)) {
+            AUDIT.warnf("DENIED reason=not-found-in-team team=%s user=%s note=%d", team, currentUser(), id);
             throw new NotFoundException();
         }
+        AUDIT.infof("DELETE team=%s user=%s note=%d", team, currentUser(), id);
     }
 }

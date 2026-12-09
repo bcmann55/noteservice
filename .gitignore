@@ -40,4 +40,5 @@ nb-configuration.xml
 # TLS Certificates
 .certs/
 
-
+target/
+data/

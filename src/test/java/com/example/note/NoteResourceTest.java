@@ -5,6 +5,8 @@ import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
@@ -100,6 +102,58 @@ class NoteResourceTest {
     @Test
     void tokenWithoutTeamIsForbidden() {
         given().auth().oauth2(TestTokens.withoutTeam("eve")).get("/notes").then().statusCode(403);
+    }
+
+    @Test
+    void expiredTokenIsUnauthorized() {
+        Instant now = Instant.now();
+        String token = TestTokens.issuedAndExpiring(now.minusSeconds(600), now.minusSeconds(300));
+        given().auth().oauth2(token).get("/notes").then().statusCode(401);
+    }
+
+    @Test
+    void tokenOlderThanMaxAgeIsUnauthorized() {
+        Instant now = Instant.now();
+        String token = TestTokens.issuedAndExpiring(now.minusSeconds(7200), now.plusSeconds(3600));
+        given().auth().oauth2(token).get("/notes").then().statusCode(401);
+    }
+
+    @Test
+    void wrongIssuerIsUnauthorized() {
+        given().auth().oauth2(TestTokens.withIssuer("https://evil.example.com")).get("/notes").then().statusCode(401);
+    }
+
+    @Test
+    void wrongOrMissingAudienceIsUnauthorized() {
+        given().auth().oauth2(TestTokens.withAudience("other-service")).get("/notes").then().statusCode(401);
+        given().auth().oauth2(TestTokens.withAudience(null)).get("/notes").then().statusCode(401);
+    }
+
+    @Test
+    void missingUserGroupIsForbidden() {
+        given().auth().oauth2(TestTokens.withoutGroups()).get("/notes").then().statusCode(403);
+        given().auth().oauth2(TestTokens.withGroups("guest")).get("/notes").then().statusCode(403);
+    }
+
+    @Test
+    void malformedTeamClaimIsForbidden() {
+        for (String team : new String[] {"team a", "a/b", "x' OR '1'='1", "t".repeat(65), "<script>"}) {
+            as(team, "mallory").get("/notes").then().statusCode(403);
+        }
+    }
+
+    @Test
+    void oversizedBodyIsRejected() {
+        as("team-a", "alice")
+                .body("{\"title\":\"big\",\"content\":\"" + "x".repeat(70 * 1024) + "\"}")
+                .post("/notes").then().statusCode(413);
+    }
+
+    @Test
+    void malformedJsonIsBadRequestWithoutDetails() {
+        as("team-a", "alice").body("{not json").post("/notes")
+                .then().statusCode(400)
+                .body(not(org.hamcrest.Matchers.containsString("Exception")));
     }
 
     @Test

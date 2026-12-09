@@ -107,7 +107,7 @@ curl http://localhost:8080/notes -H "Authorization: Bearer %A%"
 curl http://localhost:8080/notes -H "Authorization: Bearer %B%"
 ```
 
-In a `.bat` file, double the percent signs in the `for` line (`%%i`). Tokens are valid for 24 hours.
+In a `.bat` file, double the percent signs in the `for` line (`%%i`). Tokens are valid for 1 hour.
 
 ### Troubleshooting
 
@@ -138,6 +138,10 @@ All endpoints require `Authorization: Bearer <JWT>`. The token must be signed wi
 
 - `JWT_PUBLIC_KEY_LOCATION` (default `dev-public-key.pem` on the classpath): public key used to verify tokens.
 - `JWT_ISSUER` (default `https://notes.example.com/issuer`): expected token issuer.
+- `JWT_AUDIENCE` (default `notes-service`): required `aud` claim.
+- `JWT_MAX_TOKEN_AGE_SECONDS` (default `3600`): tokens issued longer ago than this are rejected.
+- Request bodies over 64 KB are rejected (413). The `team` claim must match `[A-Za-z0-9_-]{1,64}`, otherwise 403.
+- Create, update, delete and denied accesses are written to the `audit` log category (never token contents).
 - Data is stored in `./data/notes` (H2 file mode). Tests use in-memory H2.
 
 The keys in `src/test/resources` are for tests only. The demo key pair (`src/main/resources/dev-public-key.pem` and
@@ -152,7 +156,7 @@ the demo private key, with issuer `https://notes.example.com/issuer`, group `use
 Use the helper `tools/GenerateToken.java` (JDK 21 only, no dependencies) to create tokens for each team:
 
 ```shell
-# usage: java tools/GenerateToken.java <team> <user> [privateKeyPath] [hoursValid, default 24]
+# usage: java tools/GenerateToken.java <team> <user> [privateKeyPath] [hoursValid, default 1]
 java tools/GenerateToken.java TeamA alice
 java tools/GenerateToken.java TeamB bob
 ```
